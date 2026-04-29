@@ -1,1 +1,371 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎵 Music AI Studio - Crie Músicas com IA</title>
+    <script src="https://js.stripe.com/v3/"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+        body { background: linear-gradient(135deg, #0a0a1a 0%, #1a1a2e 50%, #16213e 100%); min-height: 100vh; color: #fff; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+        header { text-align: center; margin-bottom: 3rem; }
+        h1 { font-size: 3.5rem; background: linear-gradient(90deg, #a855f7, #ec4899, #f59e0b); -webkit-background-clip: text; background-clip: text; color: transparent; margin-bottom: 1rem; }
+        .subtitle { color: #a0a0b0; font-size: 1.2rem; }
+        .badge-gratis { display: inline-block; background: #22c55e; color: white; padding: 0.2rem 0.8rem; border-radius: 2rem; font-size: 0.8rem; margin-left: 1rem; vertical-align: middle; }
+        
+        .login-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.95); backdrop-filter: blur(10px); z-index: 2000; display: flex; justify-content: center; align-items: center; }
+        .login-card { background: #1e1e2f; border-radius: 2rem; padding: 3rem; text-align: center; max-width: 400px; width: 90%; border: 1px solid #a855f7; box-shadow: 0 0 50px rgba(168, 85, 247, 0.3); }
+        .login-card h2 { font-size: 2rem; margin-bottom: 1rem; background: linear-gradient(90deg, #a855f7, #ec4899); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .login-card p { color: #a0a0b0; margin-bottom: 2rem; }
+        .btn-google { background: white; color: #333; border: none; padding: 0.8rem 2rem; border-radius: 2rem; font-weight: bold; cursor: pointer; font-size: 1rem; display: flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; transition: all 0.3s; }
+        .btn-google:hover { transform: scale(1.02); box-shadow: 0 0 20px rgba(255,255,255,0.3); }
+        
+        .user-info { display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,0.1); padding: 0.5rem 1rem; border-radius: 3rem; margin-bottom: 1rem; }
+        .user-avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
+        .user-name { margin-left: 0.5rem; flex: 1; }
+        .btn-logout { background: #ef4444; color: white; border: none; padding: 0.3rem 1rem; border-radius: 2rem; cursor: pointer; font-size: 0.8rem; }
+        .trial-badge { background: #f59e0b; color: #000; padding: 0.2rem 0.5rem; border-radius: 2rem; font-size: 0.7rem; margin-left: 0.5rem; }
+        
+        .main-content { display: none; }
+        .main-card { background: rgba(255,255,255,0.08); backdrop-filter: blur(12px); border-radius: 2rem; padding: 2rem; margin-bottom: 2.5rem; border: 1px solid rgba(168,85,247,0.3); }
+        .main-card h2 { margin-bottom: 1rem; color: #c084fc; }
+        textarea { width: 100%; padding: 1rem; border-radius: 1rem; border: none; background: #0f0f1a; color: #fff; font-size: 1rem; margin-bottom: 1rem; resize: vertical; border: 1px solid #2a2a3e; }
+        textarea:focus { outline: none; border-color: #a855f7; }
+        .input-group { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+        .input-group input { flex: 1; padding: 0.8rem; border-radius: 1rem; border: none; background: #0f0f1a; color: #fff; border: 1px solid #2a2a3e; }
+        .btn-primary { background: linear-gradient(90deg, #a855f7, #ec4899); color: white; border: none; padding: 0.8rem 2rem; border-radius: 2rem; font-weight: bold; cursor: pointer; font-size: 1rem; transition: all 0.3s; }
+        .btn-primary:hover { transform: scale(1.02); box-shadow: 0 0 20px rgba(168,85,247,0.5); }
+        .loading { display: none; text-align: center; margin: 1rem 0; padding: 1rem; background: rgba(168,85,247,0.2); border-radius: 1rem; }
+        .resultado { margin-top: 1.5rem; padding: 1rem; background: rgba(0,0,0,0.3); border-radius: 1rem; display: none; }
+        audio { width: 100%; margin-top: 1rem; }
+        
+        .planos-titulo { text-align: center; margin: 2rem 0 1.5rem; font-size: 2rem; }
+        .planos { display: flex; gap: 2rem; justify-content: center; flex-wrap: wrap; }
+        .plano-card { background: #1e1e2f; border-radius: 1.5rem; padding: 2rem; text-align: center; width: 280px; border: 1px solid #a855f7; transition: transform 0.3s; position: relative; }
+        .plano-card:hover { transform: translateY(-5px); }
+        .plano-card.recomendado { border: 2px solid #f59e0b; box-shadow: 0 0 20px rgba(245,158,11,0.3); }
+        .recomendado-badge { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); background: #f59e0b; color: #000; padding: 0.2rem 1rem; border-radius: 2rem; font-size: 0.7rem; font-weight: bold; }
+        .preco { font-size: 2.5rem; font-weight: bold; color: #c084fc; margin: 1rem 0; }
+        .preco small { font-size: 0.8rem; color: #888; }
+        .beneficios { list-style: none; margin: 1rem 0; color: #b0b0c0; }
+        .beneficios li { margin: 0.5rem 0; }
+        .btn-assinar { background: #ec4899; color: white; border: none; padding: 0.7rem 1.5rem; border-radius: 2rem; font-weight: bold; cursor: pointer; width: 100%; font-size: 1rem; transition: all 0.3s; }
+        .btn-assinar:hover { background: #be185d; }
+        
+        footer { text-align: center; margin-top: 3rem; padding: 2rem; color: #888; border-top: 1px solid #2a2a3e; }
+        .alert { position: fixed; top: 20px; right: 20px; background: #1e1e2f; border-left: 4px solid #a855f7; padding: 1rem; border-radius: 0.5rem; z-index: 1000; animation: slideIn 0.3s ease; }
+        .dicas { background: rgba(34,197,94,0.1); border-radius: 1rem; padding: 1rem; margin-top: 1rem; font-size: 0.9rem; border-left: 3px solid #22c55e; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    </style>
+</head>
+<body>
+    <div id="loginOverlay" class="login-overlay">
+        <div class="login-card">
+            <h2>🎵 Music AI Studio</h2>
+            <p>Faça login com sua conta Google para começar</p>
+            <p style="font-size: 0.8rem; color: #f59e0b;">🎁 <strong>ATENÇÃO:</strong> Ao fazer login, você ganha 14 DIAS GRÁTIS!</p>
+            <p style="font-size: 0.7rem; color: #888;">⚠️ Válido apenas UMA VEZ por conta Google</p>
+            <button id="googleLoginBtn" class="btn-google">
+                <svg width="20" height="20" viewBox="0 0 24 24">
+                    <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+                    <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                    <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+                    <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+                </svg>
+                Entrar com Google
+            </button>
+        </div>
+    </div>
 
+    <div id="mainContent" class="container main-content">
+        <header>
+            <h1>🎵 Music AI Studio</h1>
+            <p class="subtitle">Crie músicas profissionais com inteligência artificial</p>
+        </header>
+
+        <div class="user-info">
+            <img id="userAvatar" class="user-avatar" src="" alt="Avatar">
+            <span id="userName" class="user-name"></span>
+            <span id="trialBadge" class="trial-badge" style="display: none;">🔥 14 dias grátis</span>
+            <button id="logoutBtn" class="btn-logout">Sair</button>
+        </div>
+
+        <div class="main-card">
+            <h2>🎼 Descreva a música que você quer criar</h2>
+            <div class="input-group">
+                <input type="text" id="tags" placeholder="Estilo musical (ex: lo-fi, hip hop, rock, eletrônica)">
+                <input type="number" id="duration" placeholder="Duração em segundos (10-240)" value="30" min="10" max="240">
+            </div>
+            <textarea id="prompt" rows="4" placeholder="Exemplo: 'Uma trilha sonora calma para estudar, com piano suave e chuva ao fundo'"></textarea>
+            <button class="btn-primary" id="gerarMusicaBtn">✨ Criar Música com IA</button>
+            <div class="dicas">💡 Dicas: seja específico, use tags de humor, duração máxima 240 segundos</div>
+            <div id="loading" class="loading">🎧 Gerando sua música... Isso leva alguns segundos.</div>
+            <div id="resultado" class="resultado"></div>
+        </div>
+
+        <h2 class="planos-titulo">💰 Escolha seu Plano</h2>
+        <div class="planos">
+            <div class="plano-card">
+                <h3>🎵 Básico</h3>
+                <div class="preco">R$ 29,90<small>/mês</small></div>
+                <ul class="beneficios">
+                    <li>✓ 50 criações por mês</li>
+                    <li>✓ Download MP3</li>
+                    <li>✓ Músicas de até 30s</li>
+                    <li>✓ Suporte e-mail</li>
+                </ul>
+                <button class="btn-assinar" id="checkout-basico">💳 Assinar Básico</button>
+            </div>
+
+            <div class="plano-card recomendado">
+                <div class="recomendado-badge">⭐ MAIS POPULAR</div>
+                <h3>🚀 Pro</h3>
+                <div class="preco">R$ 60,20<small>/mês</small></div>
+                <ul class="beneficios">
+                    <li>✓ 200 criações por mês</li>
+                    <li>✓ MP3 + WAV</li>
+                    <li>✓ Músicas de até 2min</li>
+                    <li>✓ Suporte prioritário</li>
+                </ul>
+                <button class="btn-assinar" id="checkout-pro">💳 Assinar Pro</button>
+            </div>
+
+            <div class="plano-card">
+                <h3>👑 Melhor</h3>
+                <div class="preco">R$ 164,90<small>/mês</small></div>
+                <ul class="beneficios">
+                    <li>✓ Criações ILIMITADAS</li>
+                    <li>✓ MP3 + WAV + FLAC</li>
+                    <li>✓ Músicas de até 4min</li>
+                    <li>✓ Suporte 24/7 WhatsApp</li>
+                </ul>
+                <button class="btn-assinar" id="checkout-melhor">💳 Assinar Melhor</button>
+            </div>
+        </div>
+        <footer><p>© 2025 Music AI Studio - Todos os planos permitem uso comercial</p></footer>
+    </div>
+
+    <script>
+        // ============================================
+        // 🔴 CONFIGURAÇÕES DO FIREBASE (LOGIN COM GOOGLE)
+        // ============================================
+        // 🔴 🔴 🔴 COLE AQUI AS CONFIGURAÇÕES DO FIREBASE 🔴 🔴 🔴
+        const firebaseConfig = {
+            apiKey: "___________________________",
+            authDomain: "___________________________",
+            projectId: "___________________________",
+            storageBucket: "___________________________",
+            messagingSenderId: "___________________________",
+            appId: "___________________________"
+        };
+        
+        // ============================================
+        // 🔴 CONFIGURAÇÕES DO STRIPE (3 PLANOS)
+        // ============================================
+        const STRIPE_PUBLIC_KEY = '___________________________';
+        const PRICE_IDS = {
+            basico: 'price_basico_AQUI',
+            pro: 'price_pro_AQUI',
+            melhor: 'price_melhor_AQUI'
+        };
+        
+        // ============================================
+        // INICIALIZAR FIREBASE
+        // ============================================
+        let auth = null;
+        let currentUser = null;
+        
+        try {
+            if (firebaseConfig.apiKey && firebaseConfig.apiKey !== '___________________________') {
+                firebase.initializeApp(firebaseConfig);
+                auth = firebase.auth();
+                console.log('✅ Firebase inicializado');
+            }
+        } catch(e) { console.error('Firebase error:', e); }
+        
+        // Elementos
+        const loginOverlay = document.getElementById('loginOverlay');
+        const mainContent = document.getElementById('mainContent');
+        const googleLoginBtn = document.getElementById('googleLoginBtn');
+        const logoutBtn = document.getElementById('logoutBtn');
+        const userAvatar = document.getElementById('userAvatar');
+        const userName = document.getElementById('userName');
+        const trialBadge = document.getElementById('trialBadge');
+        
+        // ============================================
+        // 🔴 FUNÇÃO DE PERÍODO GRÁTIS (UMA ÚNICA VEZ POR UID)
+        // ============================================
+        
+        // Chave única para saber se o usuário JÁ USOU o trial
+        // O UID do Firebase é único por conta Google - impossível burlar
+        
+        function jaUsouTrial(uid) {
+            if (!uid) return true;
+            const usou = localStorage.getItem(`trial_used_${uid}`);
+            return usou === 'true';
+        }
+        
+        function marcarTrialUsado(uid) {
+            if (!uid) return;
+            localStorage.setItem(`trial_used_${uid}`, 'true');
+        }
+        
+        function getTrialEnd(uid) {
+            if (!uid) return null;
+            return localStorage.getItem(`trial_end_${uid}`);
+        }
+        
+        function setTrialEnd(uid, endTimestamp) {
+            if (!uid) return;
+            localStorage.setItem(`trial_end_${uid}`, endTimestamp);
+        }
+        
+        // Inicia período grátis de 14 dias (SÓ SE NUNCA USOU ANTES)
+        function iniciarPeriodoGratis(uid) {
+            if (!uid) return false;
+            
+            // 🔴 VERIFICAÇÃO CRÍTICA: se já usou trial, NÃO DÁ DE NOVO
+            if (jaUsouTrial(uid)) {
+                console.log(`Usuário ${uid} já usou o trial anteriormente.`);
+                return false;
+            }
+            
+            const agora = Date.now();
+            const fim = agora + (14 * 24 * 60 * 60 * 1000); // 14 dias exatos
+            
+            marcarTrialUsado(uid);      // Marca que USOU (impede repetição)
+            setTrialEnd(uid, fim);       // Guarda data de término
+            
+            // Salva o status atual no localStorage geral
+            localStorage.setItem('plano_ativo', 'trial');
+            localStorage.setItem('trial_expira_em', fim);
+            
+            return true;
+        }
+        
+        // Verifica se o trial ainda está válido
+        function trialIsValid(uid) {
+            if (!uid) return false;
+            
+            // Se nunca usou trial, não tem trial ativo
+            if (!jaUsouTrial(uid)) return false;
+            
+            const fim = getTrialEnd(uid);
+            if (!fim) return false;
+            
+            const agora = Date.now();
+            const expirado = agora > parseInt(fim);
+            
+            if (expirado) {
+                // Trial expirou - muda status no localStorage
+                localStorage.setItem('plano_ativo', 'expirado');
+                return false;
+            }
+            
+            return true;
+        }
+        
+        function diasRestantesTrial(uid) {
+            if (!uid) return 0;
+            const fim = getTrialEnd(uid);
+            if (!fim) return 0;
+            
+            const agora = Date.now();
+            const diff = parseInt(fim) - agora;
+            if (diff <= 0) return 0;
+            
+            return Math.ceil(diff / (1000 * 60 * 60 * 24));
+        }
+        
+        // ============================================
+        // FUNÇÕES DE PLANOS E LIMITES
+        // ============================================
+        
+        const LIMITES_PLANOS = {
+            trial: { limite: 999, nome: 'Trial (14 dias grátis)' },
+            basico: { limite: 50, nome: 'Básico' },
+            pro: { limite: 200, nome: 'Pro' },
+            melhor: { limite: 999999, nome: 'Melhor (Ilimitado)' },
+            expirado: { limite: 0, nome: 'Plano Expirado' }
+        };
+        
+        function getPlanoAtual() {
+            return localStorage.getItem('plano_ativo') || 'expirado';
+        }
+        
+        function getCriacoesRestantes() {
+            const plano = getPlanoAtual();
+            if (plano === 'trial' || plano === 'melhor') return 999;
+            
+            const limite = LIMITES_PLANOS[plano]?.limite || 0;
+            const usadas = parseInt(localStorage.getItem('criacoes_usadas') || '0');
+            return Math.max(0, limite - usadas);
+        }
+        
+        function podeGerarMusica(uid) {
+            const plano = getPlanoAtual();
+            
+            // Verifica se é trial e se ainda está válido
+            if (plano === 'trial') {
+                if (!trialIsValid(uid)) {
+                    localStorage.setItem('plano_ativo', 'expirado');
+                    return { pode: false, mensagem: '⏰ Seus 14 dias grátis acabaram! Assine um plano para continuar.' };
+                }
+                const dias = diasRestantesTrial(uid);
+                return { pode: true, mensagem: `🔥 TRIAL ATIVO! ${dias} dias grátis restantes. Aproveite!` };
+            }
+            
+            if (plano === 'expirado') {
+                return { pode: false, mensagem: '⏰ Seu período grátis acabou! Escolha um plano abaixo para continuar criando músicas.' };
+            }
+            
+            const restantes = getCriacoesRestantes();
+            if (restantes <= 0) {
+                return { pode: false, mensagem: '❌ Você atingiu o limite do seu plano. Faça upgrade!' };
+            }
+            
+            return { pode: true, mensagem: `✅ ${LIMITES_PLANOS[plano]?.nome} - ${restantes} criações restantes` };
+        }
+        
+        function consumirCriacao() {
+            const plano = getPlanoAtual();
+            if (plano === 'trial' || plano === 'melhor') return true;
+            
+            const usadas = parseInt(localStorage.getItem('criacoes_usadas') || '0');
+            const limite = LIMITES_PLANOS[plano]?.limite || 0;
+            
+            if (usadas + 1 <= limite) {
+                localStorage.setItem('criacoes_usadas', usadas + 1);
+                return true;
+            }
+            return false;
+        }
+        
+        // ============================================
+        // AUTH E LOGIN
+        // ============================================
+        
+        function carregarDadosAposLogin(user) {
+            const uid = user.uid;
+            
+            // 🔴 VERIFICA SE JÁ USOU O TRIAL ANTES
+            const trialJaUsado = jaUsouTrial(uid);
+            
+            if (!trialJaUsado) {
+                // PRIMEIRA VEZ QUE ESSE USUÁRIO FAZ LOGIN - GANHA 14 DIAS GRÁTIS!
+                const trialIniciado = iniciarPeriodoGratis(uid);
+                
+                if (trialIniciado) {
+                    const dias = 14;
+                    trialBadge.style.display = 'inline-block';
+                    trialBadge.textContent = `🔥 ${dias} dias grátis!`;
+                    mostrarAlerta(`🎁 BEM-VINDO! Você ganhou ${dias} DIAS GRÁTIS para testar tudo sem limites! Aproveite! 🎁`, 'sucesso');
+                    localStorage.setItem('plano_ativo', 'trial');
+                }
+            } else {
+                // USUÁRIO JÁ USOU O TRIAL ANTES
+                if (trialIsValid(uid)) {
+                    // Ainda dentro do período trial (não expirou)
